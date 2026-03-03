@@ -75,21 +75,59 @@ def render_goal_plan(plan_text: str) -> None:
 
 
 def render_chatbot(model, context_summary: str) -> None:
-    st.subheader("AI Chatbot")
+    head_col, input_col = st.columns([1, 2])
+    with head_col:
+        st.subheader("AI Chatbot")
+    
     if "chat_history" not in st.session_state:
-        st.session_state.chat_history = []
+        st.session_state.chat_history = [
+            ("assistant", "Hello! I've analyzed your financial snapshot. How can I help you reach your goals today?")
+        ]
 
-    for role, content in st.session_state.chat_history:
+    def on_chat_submit():
+        user_message = st.session_state.chat_input_widget
+        if user_message:
+            st.session_state.chat_history.append(("user", user_message))
+            
+            with st.spinner("Thinking..."):
+                response = finance_chatbot_response(model, user_message, context_summary)
+            st.session_state.chat_history.append(("assistant", response))
+            
+            st.session_state.chat_input_widget = ""
+
+    with input_col:
+        st.text_input(
+            "Message", 
+            label_visibility="collapsed", 
+            placeholder="Ask a finance question...",
+            key="chat_input_widget",
+            on_change=on_chat_submit
+        )
+
+    for role, content in reversed(st.session_state.chat_history):
         with st.chat_message(role):
             st.write(content)
 
-    user_message = st.chat_input("Ask a finance question")
-    if user_message:
-        st.session_state.chat_history.append(("user", user_message))
-        with st.chat_message("assistant"):
-            response = finance_chatbot_response(model, user_message, context_summary)
-            st.write(response)
-        st.session_state.chat_history.append(("assistant", response))
+
+def render_features() -> None:
+    st.subheader("Key Features")
+    col1, col2 = st.columns(2)
+    
+    features = [
+        ("🤖 AI-Powered Insights", "Receive personalized financial recommendations based on your unique income, expenses, and risk profile using Gemini 2.5 Flash Lite."),
+        ("📊 Visual Analytics", "Understand your money at a glance with interactive charts for income allocation, savings tracking, and debt-to-income health indicators."),
+        ("🎯 Goal-Based Planning", "Turn your primary financial objectives into actionable 3-step plans with specific timelines and monthly targets."),
+        ("💬 Interactive AI Chatbot", "Have a follow-up conversation with our AI to dive deeper into your results or ask general finance questions.")
+    ]
+
+    for idx, (title, desc) in enumerate(features):
+        with [col1, col2][idx % 2]:
+            st.markdown(f"""
+                <div class='card'>
+                    <h4>{title}</h4>
+                    <p style='font-size: 0.95rem; opacity: 0.9;'>{desc}</p>
+                </div>
+            """, unsafe_allow_html=True)
 
 
 def main() -> None:
@@ -97,6 +135,7 @@ def main() -> None:
         page_title="AI Financial Advisor",
         page_icon="💹",
         layout="wide",
+        initial_sidebar_state="expanded",
     )
     load_css()
 
@@ -107,6 +146,9 @@ def main() -> None:
     api_key = get_google_ai_api_key()
     model = init_model(api_key)
 
+    if "analysis_results" not in st.session_state:
+        st.session_state.analysis_results = None
+
     analyze = st.sidebar.button("Analyze & Advise")
     if analyze:
         with st.spinner("Analyzing your finances..."):
@@ -115,31 +157,43 @@ def main() -> None:
             advice = generate_financial_advice(model, inputs, metrics)
             goal_plan = generate_goal_plan(model, inputs.primary_goal, inputs, metrics)
 
+            st.session_state.analysis_results = {
+                "metrics": metrics,
+                "summary": summary,
+                "advice": advice,
+                "goal_plan": goal_plan,
+            }
+
         if not api_key:
             st.warning("Add your Google AI API key in .env to enable AI features.")
         else:
             st.success("Analysis complete.")
 
-        render_metrics(metrics)
+    if st.session_state.analysis_results:
+        res = st.session_state.analysis_results
+        render_metrics(res["metrics"])
 
         col1, col2 = st.columns(2)
         with col1:
-            st.pyplot(income_allocation_pie(metrics), clear_figure=True)
-            st.pyplot(debt_ratio_indicator(metrics), clear_figure=True)
+            st.pyplot(income_allocation_pie(res["metrics"]), clear_figure=True)
+            st.pyplot(debt_ratio_indicator(res["metrics"]), clear_figure=True)
         with col2:
-            st.pyplot(monthly_savings_bar(metrics), clear_figure=True)
+            st.pyplot(monthly_savings_bar(res["metrics"]), clear_figure=True)
 
-        render_advice(advice)
-        render_goal_plan(goal_plan)
-        render_chatbot(model, summary)
+        render_advice(res["advice"])
+        render_goal_plan(res["goal_plan"])
+        
+        st.divider()
+        render_chatbot(model, res["summary"])
     else:
-        st.info("Enter your details in the sidebar and click Analyze & Advise.")
+        render_features()
+        st.info("Enter your details in the sidebar and click Analyze & Advise to get started.")
 
     st.divider()
     st.subheader("About This Tool")
     st.write(
         "This dashboard turns raw financial inputs into structured insights, AI guidance, "
-        "and goal-based planning using Gemini." 
+        "and goal-based planning using Gemini."
     )
 
 

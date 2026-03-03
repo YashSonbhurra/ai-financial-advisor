@@ -12,7 +12,7 @@ def init_model(api_key: Optional[str]) -> Optional[genai.GenerativeModel]:
     if not api_key:
         return None
     genai.configure(api_key=api_key)
-    return genai.GenerativeModel("gemini-2.0-flash")
+    return genai.GenerativeModel("gemini-2.5-flash-lite")
 
 
 def _safe_prompt_header() -> str:
